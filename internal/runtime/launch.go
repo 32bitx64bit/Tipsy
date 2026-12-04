@@ -18,6 +18,7 @@ import (
 	"github.com/tipsy-linux/tipsy/internal/android"
 	"github.com/tipsy-linux/tipsy/internal/clientsettings"
 	"github.com/tipsy-linux/tipsy/internal/graphics"
+	"github.com/tipsy-linux/tipsy/internal/integrity"
 	"github.com/tipsy-linux/tipsy/internal/jni"
 	"github.com/tipsy-linux/tipsy/internal/loader"
 	"github.com/tipsy-linux/tipsy/internal/logging"
@@ -74,6 +75,22 @@ func closeClientModuleBeforeStart(clientStarted bool, closeFn func() error) erro
 		return nil
 	}
 	return closeFn()
+}
+
+const webRTCLibrary = "librobloxwebrtc.so"
+
+// openClientLibrary maps and initializes one library of the verified client.
+// It stays mapped until the process exits because engine threads may run in it.
+func openClientLibrary(ctx context.Context, soname string, set *integrity.NativeDescriptorSet) (android.LookupFunc, error) {
+	mod, err := loader.OpenFD(ctx, soname, set, android.Provider())
+	if err != nil {
+		return nil, err
+	}
+	android.RegisterImage(mod.Base, mod.Path)
+	if err := mod.Init(); err != nil {
+		return nil, err
+	}
+	return mod.Lookup, nil
 }
 
 // clientShutdownDeadline bounds the whole host teardown. The JNI phase keeps its
@@ -353,6 +370,10 @@ func Launch(ctx context.Context, opt LaunchOptions) error {
 	}
 	android.Register("libroblox.so", func(sym string) (uintptr, error) { return mod.Lookup(sym) })
 	android.RegisterImage(mod.Base, mod.Path)
+	// Newer clients keep WebRTC in its own library and dlopen it.
+	android.RegisterClientLibrary(webRTCLibrary, func() (android.LookupFunc, error) {
+		return openClientLibrary(ctx, webRTCLibrary, nativeDescriptorSet)
+	})
 	if err := mod.Init(); err != nil {
 		return fmt.Errorf("init: %w", err)
 	}

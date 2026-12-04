@@ -8,6 +8,9 @@ package android
 // bionicAliases maps bionic libc names onto glibc symbols of the same ABI.
 var bionicAliases = map[string]string{
 	"__errno": "__errno_location",
+	// Android x86-64 long double is binary128; glibc's is x87 80-bit.
+	"llroundl": "llroundf128",
+	"roundl":   "roundf128",
 }
 
 // libcSymbols documents the expected libc import surface plus common NDK and
@@ -34,7 +37,7 @@ var libcSymbols = []string{
 	"__strlen_chk", "__strchr_chk",
 	"__strncpy_chk2", "__FD_SET_chk", "__FD_CLR_chk", "__FD_ISSET_chk",
 	"__FD_ZERO_chk", "__assert2", "__gnu_strerror_r", "__sF",
-	"__write_chk", "__sendto_chk", "__open_2", "__openat_2", "__poll_chk",
+	"__write_chk", "__sendto_chk", "__pread_chk", "__open_2", "__openat_2", "__poll_chk",
 	"__readlink_chk", "__system_property_get",
 	// errno / TLS / aux
 	"__errno", "__errno_location", "gettid", "getauxval", "prctl", "ptrace",
@@ -140,5 +143,6 @@ var libmSymbols = []string{
 	"floorf", "ceilf", "roundf", "fmodf", "atan2f", "fabsf", "ldexpf", "frexpf", "modff",
 	"sinhf", "coshf", "tanhf", "hypotf", "log2f", "log10f", "nextafterf",
 	"llround", "llroundf", "lround", "lroundf", "remainderf", "remquof", "erff", "erfcf", "fmal", "finitef",
+	"llroundl", "roundl",
 	"nan", "nanf",
 }

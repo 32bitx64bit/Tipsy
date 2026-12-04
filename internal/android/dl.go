@@ -168,6 +168,43 @@ func lookupHandle(handle unsafe.Pointer, sym string) uintptr {
 // relocation-time binding.
 var providerDlopenSonames = map[string]bool{"libOpenSLES.so": true}
 
+// clientLibrary is a library from the client's own package, mapped when the
+// client first dlopens it.
+type clientLibrary struct {
+	once sync.Once
+	open func() (LookupFunc, error)
+}
+
+var clientLibraries = map[string]*clientLibrary{}
+
+// RegisterClientLibrary makes soname available to the client's dlopen. open
+// runs once, on the first dlopen, and returns the library's symbol lookup.
+func RegisterClientLibrary(soname string, open func() (LookupFunc, error)) {
+	regMu.Lock()
+	defer regMu.Unlock()
+	clientLibraries[soname] = &clientLibrary{open: open}
+}
+
+func openClientLibrary(soname string) *registeredMod {
+	regMu.Lock()
+	lib := clientLibraries[soname]
+	regMu.Unlock()
+	if lib == nil {
+		return nil
+	}
+	lib.once.Do(func() {
+		lookup, err := lib.open()
+		if err != nil {
+			logging.Logger(logging.CatAndroid).Error("[android] client library failed to load", "soname", soname, "err", err)
+			return
+		}
+		Register(soname, lookup)
+	})
+	regMu.Lock()
+	defer regMu.Unlock()
+	return registry[soname]
+}
+
 func openRegistered(filename string) unsafe.Pointer {
 	if filename == "" {
 		return nil
@@ -182,6 +219,9 @@ func openRegistered(filename string) unsafe.Pointer {
 		regMu.Lock()
 		m = registry[base]
 		regMu.Unlock()
+	}
+	if m == nil {
+		m = openClientLibrary(base)
 	}
 	if m != nil {
 		setDLError("")

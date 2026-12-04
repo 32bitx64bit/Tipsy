@@ -39,3 +39,31 @@ func TestDLErrorConcurrentNoDoubleFree(t *testing.T) {
 		t.Fatalf("dlerror still reports %q after clear", got)
 	}
 }
+
+func TestClientLibraryOpensOnFirstDlopen(t *testing.T) {
+	const good, bad = "libtipsyclienttest.so", "libtipsyclientbad.so"
+	opens := 0
+	RegisterClientLibrary(good, func() (LookupFunc, error) {
+		opens++
+		return func(sym string) (uintptr, error) {
+			if sym != "tipsy_client_test" {
+				return 0, errMissing
+			}
+			return 42, nil
+		}, nil
+	})
+	RegisterClientLibrary(bad, func() (LookupFunc, error) { return nil, errMissing })
+	if opens != 0 {
+		t.Fatal("library opened before dlopen")
+	}
+	first, second := openRegistered(good), openRegistered("/data/app/lib/"+good)
+	if first == nil || first != second || opens != 1 {
+		t.Fatalf("handles %p %p after %d opens, want one shared handle and one open", first, second, opens)
+	}
+	if got := lookupHandle(first, "tipsy_client_test"); got != 42 {
+		t.Fatalf("lookupHandle = %d, want 42", got)
+	}
+	if openRegistered(bad) != nil || getDLError() == "" {
+		t.Fatal("a library that failed to load must not produce a handle")
+	}
+}
